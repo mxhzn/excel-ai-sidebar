@@ -26,6 +26,7 @@ function getOfficeDevCerts(): { key: Buffer; cert: Buffer } | undefined {
 
 const PROXY_TARGETS: Record<string, string> = {
   '/__proxy/gemini': 'https://generativelanguage.googleapis.com',
+  '/__proxy/openrouter': 'https://openrouter.ai',
   '/__proxy/anthropic': 'https://api.anthropic.com',
   '/__proxy/openai': 'https://api.openai.com',
 };
@@ -107,6 +108,7 @@ function localLlmProxyPlugin(): Plugin {
 }
 
 export default defineConfig({
+  base: './',
   plugins: [react(), tailwindcss(), localLlmProxyPlugin()],
   server: {
     port: 3000,

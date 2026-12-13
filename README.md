@@ -1,115 +1,60 @@
 # AI Helper for Excel
 
-A local, cross-platform Microsoft Excel Task Pane Add-in built with **Office.js**, **React**, **TypeScript**, **Tailwind CSS**, and **Vite**. It brings a Gemini-in-Sheets style AI sidebar directly into Excel with support for **Google Gemini**, **Anthropic Claude**, and **OpenAI ChatGPT**, built around a strict **Propose → Review → Approve** execution flow.
+A free, local-first Microsoft Excel Task Pane Add-in built with **Office.js**, **React**, **TypeScript**, **Tailwind CSS**, and **Vite**. It brings a Gemini-in-Sheets style AI sidebar into Excel with support for **Google Gemini (Free Tier)**, **OpenRouter (`:free` models)**, **Local Ollama (100% Free & Offline)**, **Anthropic Claude**, and **OpenAI ChatGPT**, built around a strict **Propose → Review → Approve** workflow.
 
 ## Key Features
 
-- **Bring Your Own Key (100% Local)**: API keys and preferences are stored locally in `localStorage` and `Office.context.document.settings`—never hardcoded or sent to any third-party backend.
-- **Multi-Provider & Model Switcher**:
-  - **Google Gemini**: `gemini-4-hydrogen`, `gemini-4-neon`, `gemini-4-carbon`, `gemini-3.5-flash-lite` (plus live-fetched models from your API key)
-  - **Anthropic Claude**: `claude-sonnet-5-5`, `claude-opus-5-5`, `claude-haiku-5-5`, `claude-fable-5-2` (plus live-fetched models)
-  - **OpenAI ChatGPT**: `gpt-6.2-sol`, `gpt-6.3-astra`, `gpt-6.1-terra`, `gpt-5.6`, `gpt-4.1`, `o3-mini` (plus live-fetched models)
-- **First-Run Onboarding & Settings Modal**: Guided first-load setup plus a Settings drawer (gear icon) to switch your default provider, manage keys, and test connections live.
+- **100% Client-Side & Private**: API keys, Ollama URLs, and model settings are stored locally in `localStorage` and `Office.context.document.settings`—never hardcoded or sent to any intermediary backend.
+- **Free & Local AI Support**:
+  - **Google Gemini (Free Tier Available)**: `gemini-4-hydrogen`, `gemini-4-neon`, `gemini-4-carbon`, `gemini-3.5-flash-lite` + live `/models` sync.
+  - **OpenRouter (Free Tier Available)**: `openrouter/free`, `google/gemini-2.0-flash-exp:free`, `meta-llama/llama-3.3-70b-instruct:free`, `qwen/qwen-2.5-72b-instruct:free` + custom slug support.
+  - **Ollama (100% Free & Offline)**: Connects to your local `http://localhost:11434` instance with automatic `GET /api/tags` model discovery (`llama3.2`, `qwen2.5-coder`, `gemma3`, or any installed model).
+  - **Anthropic Claude & OpenAI ChatGPT**: Latest `claude-sonnet-5-5` / `claude-opus-5-5` and `gpt-6.2-sol` / `gpt-6.3-astra` / `o3-mini` + live `/models` sync.
 - **Propose → Review → Approve Safety Flow**:
   1. Reads the active Excel selection or entire active sheet (safely truncated for huge sheets).
-  2. Prompts the LLM for a strict JSON action plan (`UPDATE_CELLS`, `FORMAT_RANGE`, `CREATE_SHEET`, `ADD_CHART`, `SORT_FILTER`).
-  3. Renders a **Proposed Changes Card** with exact cell ranges and before/after diffs before modifying the workbook.
-  4. Executes batched `Excel.run` mutations only after clicking **Approve & Apply**, and keeps an in-memory snapshot for **Revert Last Change**.
-- **CORS Ready**: Calls Google AI Studio (`x-goog-api-key`), Anthropic (`anthropic-dangerous-direct-browser-access: true`), and OpenAI directly from the browser/WebView, with an optional Vite local proxy (`/__proxy/*`) toggle in Settings for restricted local dev networks.
+  2. Prompts the selected AI for a strict JSON action plan (`UPDATE_CELLS`, `FORMAT_RANGE`, `CREATE_SHEET`, `ADD_CHART`, `SORT_FILTER`).
+  3. Shows a **Proposed Changes Card** with exact cell ranges and before/after diffs before modifying anything.
+  4. Executes batched `Excel.run` edits only after clicking **Approve & Apply**, and keeps a snapshot for **Revert Last Change**.
 
-## Prerequisites
+---
 
-- **Node.js 20+** and **npm**
-- **Microsoft Excel** (Windows Desktop, macOS Desktop, or Excel on the web)
+## Zero-Install Quick Start (GitHub Pages — No Node.js or Certificates Needed)
 
-## Local Development Setup
+Anyone can sideload the hosted add-in directly into Microsoft Excel using [`manifest.prod.xml`](./manifest.prod.xml):
 
-1. **Install dependencies**:
+1. **Host on GitHub Pages** *(one-time repo owner setup)*:
+   - Replace `GITHUB_USERNAME` and `REPO_NAME` inside [`manifest.prod.xml`](./manifest.prod.xml) with your GitHub username and repository name (for example, `https://yourname.github.io/excel-ai-sidebar/`).
+   - Push to `main`. The [GitHub Actions workflow](./.github/workflows/deploy.yml) automatically builds and deploys the HTTPS site to GitHub Pages (in GitHub repo **Settings → Pages**, set **Source** to **GitHub Actions**).
+2. **Download `manifest.prod.xml`**:
+   - Right-click [`manifest.prod.xml`](./manifest.prod.xml) on GitHub (or click **Raw** → **Save As...**) to save `manifest.prod.xml` to your computer.
+3. **Sideload into Excel**:
+   - **Excel on the Web (Fastest)**: Open [excel.new](https://excel.new) → **Home** → **Add-ins** → **More Add-ins** → **MY ADD-INS** → **Upload My Add-in** → upload `manifest.prod.xml`.
+   - **Windows Excel Desktop**: Place `manifest.prod.xml` in a shared folder (e.g. `\\YOUR-PC\ExcelAddins`), add that network path under **File → Options → Trust Center → Trust Center Settings → Trusted Add-in Catalogs** (check **Show in Menu**), restart Excel, then go to **Home → Add-ins → Shared Folder**.
+   - **Mac Excel Desktop**: In Finder press **Cmd + Shift + G**, open `~/Library/Containers/com.microsoft.Excel/Data/Documents/wef`, copy `manifest.prod.xml` inside, restart Excel, and open **Home → Add-ins → Developer Add-ins**.
+4. Click **AI Assistant** on the **Home** ribbon tab and follow the 1-minute onboarding modal.
 
-   ```bash
-   npm install
-   ```
+### Using Free AI Providers
 
-2. **Install trusted local HTTPS certificates** (required by Excel task panes):
+- **Google Gemini (Free)**: Click the link in Onboarding/Settings to open [Google AI Studio](https://aistudio.google.com/apikey), sign in with your Google account, and click **Create API Key** (no credit card required).
+- **OpenRouter (`:free` models)**: Create a free key at [openrouter.ai/keys](https://openrouter.ai/keys) — models ending in `:free` and `openrouter/free` require zero credits.
+- **Local Ollama (Offline)**: Install [Ollama](https://ollama.com/download), set `OLLAMA_ORIGINS=*` in your environment variables, restart Ollama, then click **Fetch Local Models** inside the add-in.
 
-   ```bash
-   npm run certs
-   ```
+---
 
-   *(This runs `npx office-addin-dev-certs install --machine` and stores certs in `~/.office-addin-dev-certs/`.)*
+## Local Development Setup (Optional)
 
-3. **Start the local HTTPS dev server** (`https://localhost:3000`):
+If you want to modify the add-in locally against `https://localhost:3000`:
 
-   ```bash
-   npm run dev
-   ```
-
-4. **Validate the add-in manifest** (optional check):
-
-   ```bash
-   npm run validate
-   ```
-
-## Sideloading into Microsoft Excel
-
-### Windows (Excel Desktop)
-
-1. Ensure `npm run dev` is running at `https://localhost:3000`.
-2. Create or pick a local folder (e.g. `C:\ExcelAddins`) and copy `manifest.xml` into it.
-3. Right-click the folder → **Properties** → **Sharing** tab → **Share...** (share with your Windows user account) and copy the network path (e.g. `\\YOUR-PC\ExcelAddins`).
-4. Open Excel → **File** → **Options** → **Trust Center** → **Trust Center Settings...** → **Trusted Add-in Catalogs**.
-5. Paste the network path into **Catalog Url**, click **Add catalog**, check **Show in Menu**, and click **OK**.
-6. Restart Excel, go to **Home** (or **Insert**) → **Add-ins** → **Shared Folder**, and select **AI Helper for Excel**.
-7. Click **AI Assistant** in the **Home** tab ribbon to open the sidebar.
-
-### macOS (Excel Desktop)
-
-1. Ensure `npm run dev` is running at `https://localhost:3000`.
-2. Open Finder and press **Cmd + Shift + G**, then navigate to:
-   `~/Library/Containers/com.microsoft.Excel/Data/Documents/wef`
-   *(Create the `wef` folder if it does not exist.)*
-3. Copy `manifest.xml` into that `wef` folder.
-4. Restart Microsoft Excel, open a workbook, and go to **Home** → **Add-ins** → **Developer Add-ins** → **AI Helper for Excel**.
-5. Click **AI Assistant** in the **Home** tab ribbon to open the sidebar.
-
-### Excel on the Web
-
-1. Ensure `npm run dev` is running at `https://localhost:3000` (accept the local dev certificate in your browser first by visiting `https://localhost:3000`).
-2. Open a workbook at [excel.new](https://excel.new).
-3. Go to **Home** → **Add-ins** → **More Add-ins** → **MY ADD-INS** → **Upload My Add-in**, and upload `manifest.xml`.
-
-## Project Structure
-
-```text
-├── manifest.xml                       # Office Task Pane Add-in manifest
-├── public/assets/                     # Add-in ribbon icons (16, 32, 64, 80 px)
-├── src/
-│   ├── components/
-│   │   ├── ChatPane.tsx               # Scrollable chat, quick chips, context toggle
-│   │   ├── OnboardingModal.tsx        # First-run provider & API key modal
-│   │   ├── ProposalCard.tsx           # Before/after diff preview & approval buttons
-│   │   ├── SettingsModal.tsx          # Multi-provider keys & connection tester
-│   │   └── TopHeader.tsx              # Provider/model switcher, context badge, undo
-│   ├── services/
-│   │   ├── excel/
-│   │   │   ├── excelBridge.ts         # Office.js read/diff/apply/revert bridge
-│   │   │   └── rangeUtils.ts          # A1 range parsing & matrix helpers
-│   │   ├── llm/
-│   │   │   ├── jsonParser.ts          # Strict ProposalPlan JSON parser & validator
-│   │   │   ├── promptBuilder.ts       # System prompt & context serializer
-│   │   │   └── providers.ts           # Gemini, Claude, OpenAI unified client
-│   │   └── storage/
-│   │       └── settingsStorage.ts     # localStorage + Office settings persistence
-│   ├── types/                         # TypeScript definitions
-│   ├── App.tsx
-│   ├── index.css
-│   └── main.tsx
-├── tsconfig.json
-└── vite.config.ts                     # HTTPS dev server + optional local CORS proxy
+```bash
+npm install
+npm run certs       # Installs trusted local HTTPS certs in ~/.office-addin-dev-certs
+npm run dev         # Starts Vite HTTPS dev server on https://localhost:3000
+npm run sideload    # Registers manifest.xml and launches Excel Desktop (Windows/Mac)
 ```
 
-## Verification Commands
+### Verification Commands
 
-- `npm run typecheck` — TypeScript strict check (`tsc --noEmit`)
-- `npm run build` — Type-check and production bundle (`dist/`)
-- `npm run validate` — Validate `manifest.xml` against Microsoft's Office Add-in schema
+- `npm run typecheck` — Run TypeScript strict type-checking (`tsc --noEmit`)
+- `npm run build` — Type-check and build relative-path production bundle into `dist/`
+- `npm run validate` — Validate local `manifest.xml`
+- `npm run validate:prod` — Validate production `manifest.prod.xml`

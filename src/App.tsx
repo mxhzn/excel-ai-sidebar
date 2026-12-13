@@ -13,12 +13,18 @@ import {
 } from './services/excel/excelBridge';
 import { fetchAvailableModels, generateProposal } from './services/llm/providers';
 import {
-  hasAnyConfiguredKey,
+  hasConfiguredProvider,
   loadSettings,
   saveSettings,
 } from './services/storage/settingsStorage';
 import type { ContextScope, UndoSnapshot, WorkbookContext } from './types/excel';
-import { PROVIDER_CATALOG, type AppSettings, type ChatTurn, type ProviderId } from './types/llm';
+import {
+  DEFAULT_OLLAMA_MODELS,
+  PROVIDER_CATALOG,
+  type AppSettings,
+  type ChatTurn,
+  type ProviderId,
+} from './types/llm';
 
 export function App() {
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
@@ -26,7 +32,7 @@ export function App() {
     () => loadSettings().primaryProvider
   );
   const [onboardingOpen, setOnboardingOpen] = useState<boolean>(
-    () => !hasAnyConfiguredKey(loadSettings())
+    () => !hasConfiguredProvider(loadSettings())
   );
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -37,10 +43,18 @@ export function App() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [promptInput, setPromptInput] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
-  const [modelsByProvider, setModelsByProvider] = useState<Record<ProviderId, string[]>>({
-    gemini: PROVIDER_CATALOG.gemini.models,
-    claude: PROVIDER_CATALOG.claude.models,
-    openai: PROVIDER_CATALOG.openai.models,
+  const [modelsByProvider, setModelsByProvider] = useState<Record<ProviderId, string[]>>(() => {
+    const initial = loadSettings();
+    return {
+      gemini: PROVIDER_CATALOG.gemini.models,
+      openrouter: PROVIDER_CATALOG.openrouter.models,
+      ollama:
+        initial.cachedOllamaModels.length > 0
+          ? initial.cachedOllamaModels
+          : DEFAULT_OLLAMA_MODELS,
+      claude: PROVIDER_CATALOG.claude.models,
+      openai: PROVIDER_CATALOG.openai.models,
+    };
   });
   const [modelsLoading, setModelsLoading] = useState(false);
   const [lastUndo, setLastUndo] = useState<{
@@ -69,11 +83,10 @@ export function App() {
     let cleanup: (() => void) | undefined;
 
     initializeOfficeHost().then(() => {
-      // Re-read settings once Office.context.document.settings is ready
       const loaded = loadSettings();
       setSettings(loaded);
       setActiveProvider(loaded.primaryProvider);
-      setOnboardingOpen(!hasAnyConfiguredKey(loaded));
+      setOnboardingOpen(!hasConfiguredProvider(loaded));
 
       refreshContext();
       cleanup = subscribeSelectionChanges(() => {
@@ -89,11 +102,13 @@ export function App() {
   const activeModel =
     settings.selectedModels[activeProvider] || PROVIDER_CATALOG[activeProvider].defaultModel;
   const activeApiKey = settings.apiKeys[activeProvider] ?? '';
+  const requiresApiKey = PROVIDER_CATALOG[activeProvider].requiresApiKey;
 
-  // Dynamically sync live available models whenever the active provider or key changes
+  // Dynamically sync live available models whenever the active provider, key, or Ollama URL changes
   useEffect(() => {
     let cancelled = false;
-    if (!activeApiKey.trim()) {
+
+    if (requiresApiKey && !activeApiKey.trim()) {
       setModelsByProvider((prev) => ({
         ...prev,
         [activeProvider]: PROVIDER_CATALOG[activeProvider].models,
@@ -105,6 +120,8 @@ export function App() {
     fetchAvailableModels({
       provider: activeProvider,
       apiKey: activeApiKey,
+      ollamaBaseUrl: settings.ollamaBaseUrl,
+      cachedOllamaModels: settings.cachedOllamaModels,
       useLocalProxy: settings.useLocalProxy,
     })
       .then((liveModels) => {
@@ -113,21 +130,35 @@ export function App() {
           ...prev,
           [activeProvider]: liveModels,
         }));
-        if (liveModels.length > 0) {
-          setSettings((prev) => {
-            const currentModel = prev.selectedModels[activeProvider];
-            if (currentModel && liveModels.includes(currentModel)) {
-              return prev;
-            }
-            const nextModel = liveModels[0];
-            const updated = {
-              ...prev,
-              selectedModels: { ...prev.selectedModels, [activeProvider]: nextModel },
-            };
-            saveSettings(updated);
-            return updated;
-          });
-        }
+
+        setSettings((prev) => {
+          const currentModel = prev.selectedModels[activeProvider];
+          const shouldSwitchModel =
+            liveModels.length > 0 && (!currentModel || !liveModels.includes(currentModel));
+          const shouldUpdateOllamaCache =
+            activeProvider === 'ollama' &&
+            liveModels.length > 0 &&
+            JSON.stringify(prev.cachedOllamaModels) !== JSON.stringify(liveModels);
+
+          if (!shouldSwitchModel && !shouldUpdateOllamaCache) {
+            return prev;
+          }
+
+          const updated: AppSettings = {
+            ...prev,
+            ...(shouldUpdateOllamaCache ? { cachedOllamaModels: liveModels } : {}),
+            ...(shouldSwitchModel
+              ? {
+                  selectedModels: {
+                    ...prev.selectedModels,
+                    [activeProvider]: liveModels[0],
+                  },
+                }
+              : {}),
+          };
+          saveSettings(updated);
+          return updated;
+        });
       })
       .finally(() => {
         if (!cancelled) setModelsLoading(false);
@@ -136,11 +167,23 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [activeProvider, activeApiKey, settings.useLocalProxy]);
+  }, [
+    activeProvider,
+    activeApiKey,
+    requiresApiKey,
+    settings.ollamaBaseUrl,
+    settings.useLocalProxy,
+  ]);
 
   function updateSettings(next: AppSettings) {
     setSettings(next);
     saveSettings(next);
+    if (next.cachedOllamaModels.length > 0) {
+      setModelsByProvider((prev) => ({
+        ...prev,
+        ollama: next.cachedOllamaModels,
+      }));
+    }
   }
 
   function handleChangeProvider(nextProvider: ProviderId) {
@@ -163,7 +206,7 @@ export function App() {
   }
 
   async function handleSubmitPrompt(promptText: string) {
-    if (!activeApiKey.trim()) {
+    if (requiresApiKey && !activeApiKey.trim()) {
       setSettingsOpen(true);
       return;
     }
@@ -183,22 +226,20 @@ export function App() {
     setIsGenerating(true);
 
     try {
-      // Step 1: Read latest active Excel context right before generating proposal
       const latestContext = await readWorkbookContext(contextScope);
       setWorkbookContext(latestContext);
 
-      // Step 2: Generate structured JSON proposal
       const plan = await generateProposal({
         provider: activeProvider,
         model: activeModel,
         apiKey: activeApiKey,
+        ollamaBaseUrl: settings.ollamaBaseUrl,
         prompt: promptText,
         context: latestContext,
         history,
         useLocalProxy: settings.useLocalProxy,
       });
 
-      // Step 3: Hydrate real before-values from workbook so diff card is exact
       const hydratedActions =
         plan.actions.length > 0 ? await hydrateProposalDiffs(plan.actions) : [];
 
@@ -324,7 +365,7 @@ export function App() {
         activeModel={activeModel}
         availableModels={modelsByProvider[activeProvider]}
         modelsLoading={modelsLoading}
-        hasKeyForProvider={Boolean(activeApiKey.trim())}
+        hasKeyForProvider={!requiresApiKey || Boolean(activeApiKey.trim())}
         context={workbookContext}
         contextScope={contextScope}
         contextLoading={contextLoading}
@@ -358,7 +399,10 @@ export function App() {
           setActiveProvider(nextSettings.primaryProvider);
           setOnboardingOpen(false);
         }}
-        onSkip={() => setOnboardingOpen(false)}
+        onSkip={() => {
+          updateSettings({ ...settings, onboardingCompleted: true });
+          setOnboardingOpen(false);
+        }}
       />
 
       <SettingsModal

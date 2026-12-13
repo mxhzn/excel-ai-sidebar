@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "certs": "npx office-addin-dev-certs install --days 365",
     "validate": "npx office-addin-manifest validate manifest.xml",
+    "validate:prod": "npx office-addin-manifest validate manifest.prod.xml",
     "sideload": "npx office-addin-dev-settings sideload manifest.xml desktop -a Excel",
     "unsideload": "npx office-addin-dev-settings unregister manifest.xml"
   },
