@@ -18,19 +18,19 @@ A free, local-first Microsoft Excel Task Pane Add-in built with **Office.js**, *
 
 ---
 
-## Zero-Install Quick Start (GitHub Pages — No Node.js or Certificates Needed)
+## Zero-Install Quick Start (No Node.js, Certificates, or Build Needed)
 
-Anyone can sideload the hosted add-in directly into Microsoft Excel using [`manifest.prod.xml`](./manifest.prod.xml):
+The web app is already hosted over HTTPS at `https://mxhzn.github.io/excel-ai-sidebar/`. You do **not** need Node.js, SSL certificates, or any zip files from GitHub Actions—just download `manifest.prod.xml` and sideload it into Excel in **3 steps**:
 
-1. **Host on GitHub Pages** *(one-time repo owner setup)*:
-   - Hosted live at `https://mxhzn.github.io/excel-ai-sidebar/` via the [GitHub Actions workflow](./.github/workflows/deploy.yml).
-2. **Download `manifest.prod.xml`**:
-   - Right-click [`manifest.prod.xml`](https://raw.githubusercontent.com/mxhzn/excel-ai-sidebar/main/manifest.prod.xml) (Save Link As `manifest.prod.xml`) to download it to your computer.
-3. **Sideload into Excel**:
-   - **Excel on the Web (Fastest)**: Open [excel.new](https://excel.new) → **Home** → **Add-ins** → **More Add-ins** → **MY ADD-INS** → **Upload My Add-in** → upload `manifest.prod.xml`.
+- **Direct Download (1-Click)**: [Download `manifest.prod.xml`](https://raw.githubusercontent.com/mxhzn/excel-ai-sidebar/main/manifest.prod.xml) *(right-click → **Save Link As...** if it opens in browser)*
+- **Releases Page**: [Latest GitHub Release (`manifest.prod.xml` asset)](https://github.com/mxhzn/excel-ai-sidebar/releases/latest)
+
+1. **Save `manifest.prod.xml`** using either the direct download link or the [GitHub Releases](https://github.com/mxhzn/excel-ai-sidebar/releases/latest) page above (ensure the file is saved as `manifest.prod.xml`).
+2. **Sideload `manifest.prod.xml` into Excel**:
+   - **Excel on the Web (Fastest)**: Open [excel.new](https://excel.new) → **Home** → **Add-ins** → **More Add-ins** → **MY ADD-INS** → **Upload My Add-in** → select `manifest.prod.xml`.
    - **Windows Excel Desktop**: Place `manifest.prod.xml` in a shared folder (e.g. `\\YOUR-PC\ExcelAddins`), add that network path under **File → Options → Trust Center → Trust Center Settings → Trusted Add-in Catalogs** (check **Show in Menu**), restart Excel, then go to **Home → Add-ins → Shared Folder**.
    - **Mac Excel Desktop**: In Finder press **Cmd + Shift + G**, open `~/Library/Containers/com.microsoft.Excel/Data/Documents/wef`, copy `manifest.prod.xml` inside, restart Excel, and open **Home → Add-ins → Developer Add-ins**.
-4. Click **AI Assistant** on the **Home** ribbon tab and follow the 1-minute onboarding modal.
+3. **Start Using It**: Click **AI Assistant** on the **Home** ribbon tab and choose a free or paid AI provider in the 1-minute onboarding screen.
 
 ### Using Free AI Providers
 
@@ -57,3 +57,9 @@ npm run sideload    # Registers manifest.xml and launches Excel Desktop (Windows
 - `npm run build` — Type-check and build relative-path production bundle into `dist/`
 - `npm run validate` — Validate local `manifest.xml`
 - `npm run validate:prod` — Validate production `manifest.prod.xml`
+
+---
+
+## License
+
+This project is licensed under the **MIT License** — see the [LICENSE](./LICENSE) file for details. Attribution (`Copyright (c) 2026 Muhsin Ibrahim (@mxhzn)`) must be retained in any copies or substantial portions of the software.
