@@ -23,10 +23,9 @@ A free, local-first Microsoft Excel Task Pane Add-in built with **Office.js**, *
 Anyone can sideload the hosted add-in directly into Microsoft Excel using [`manifest.prod.xml`](./manifest.prod.xml):
 
 1. **Host on GitHub Pages** *(one-time repo owner setup)*:
-   - Replace `GITHUB_USERNAME` and `REPO_NAME` inside [`manifest.prod.xml`](./manifest.prod.xml) with your GitHub username and repository name (for example, `https://yourname.github.io/excel-ai-sidebar/`).
-   - Push to `main`. The [GitHub Actions workflow](./.github/workflows/deploy.yml) automatically builds and deploys the HTTPS site to GitHub Pages (in GitHub repo **Settings → Pages**, set **Source** to **GitHub Actions**).
+   - Hosted live at `https://mxhzn.github.io/excel-ai-sidebar/` via the [GitHub Actions workflow](./.github/workflows/deploy.yml).
 2. **Download `manifest.prod.xml`**:
-   - Right-click [`manifest.prod.xml`](./manifest.prod.xml) on GitHub (or click **Raw** → **Save As...**) to save `manifest.prod.xml` to your computer.
+   - Right-click [`manifest.prod.xml`](https://raw.githubusercontent.com/mxhzn/excel-ai-sidebar/main/manifest.prod.xml) (Save Link As `manifest.prod.xml`) to download it to your computer.
 3. **Sideload into Excel**:
    - **Excel on the Web (Fastest)**: Open [excel.new](https://excel.new) → **Home** → **Add-ins** → **More Add-ins** → **MY ADD-INS** → **Upload My Add-in** → upload `manifest.prod.xml`.
    - **Windows Excel Desktop**: Place `manifest.prod.xml` in a shared folder (e.g. `\\YOUR-PC\ExcelAddins`), add that network path under **File → Options → Trust Center → Trust Center Settings → Trusted Add-in Catalogs** (check **Show in Menu**), restart Excel, then go to **Home → Add-ins → Shared Folder**.
