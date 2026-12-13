@@ -20,11 +20,11 @@ const VALID_CHART_TYPES: SupportedChartType[] = [
 
 function stripCodeFences(raw: string): string {
   const trimmed = raw.trim();
-  const fencedMatch = trimmed.match(/^```(?:json)?\s*\r?\n?([\s\S]*?)\r?\n?```$/i);
-  if (fencedMatch) {
-    return fencedMatch[1].trim();
+  const fencedBlock = trimmed.match(/```(?:json)?\s*\r?\n?([\s\S]*?)\r?\n?```/i);
+  if (fencedBlock) {
+    return fencedBlock[1].trim();
   }
-  return trimmed;
+  return trimmed.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
 }
 
 function extractFirstJsonObject(raw: string): string {
@@ -32,9 +32,42 @@ function extractFirstJsonObject(raw: string): string {
   if (cleaned.startsWith('{') && cleaned.endsWith('}')) {
     return cleaned;
   }
+
+  // Scan for the first balanced JSON object, respecting string literals & escapes
   const start = cleaned.indexOf('{');
+  if (start === -1) return cleaned;
+
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+
+  for (let i = start; i < cleaned.length; i++) {
+    const ch = cleaned[i];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (ch === '\\' && inString) {
+      escaped = true;
+      continue;
+    }
+    if (ch === '"') {
+      inString = !inString;
+      continue;
+    }
+    if (!inString) {
+      if (ch === '{') depth++;
+      else if (ch === '}') {
+        depth--;
+        if (depth === 0) {
+          return cleaned.slice(start, i + 1);
+        }
+      }
+    }
+  }
+
   const end = cleaned.lastIndexOf('}');
-  if (start !== -1 && end > start) {
+  if (end > start) {
     return cleaned.slice(start, end + 1);
   }
   return cleaned;

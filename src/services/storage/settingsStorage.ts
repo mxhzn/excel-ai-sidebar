@@ -1,24 +1,13 @@
-import { PROVIDER_CATALOG, type AppSettings, type ProviderId } from '../../types/llm';
+import {
+  DEFAULT_OLLAMA_BASE_URL,
+  PROVIDER_CATALOG,
+  PROVIDER_ORDER,
+  type AppSettings,
+  type ProviderId,
+} from '../../types/llm';
 
 const STORAGE_KEY = 'excel-ai-helper:settings:v1';
 const OFFICE_SETTINGS_KEY = 'aiHelperSettings';
-
-export function getDefaultSettings(): AppSettings {
-  return {
-    primaryProvider: 'gemini',
-    apiKeys: {
-      gemini: '',
-      claude: '',
-      openai: '',
-    },
-    selectedModels: {
-      gemini: PROVIDER_CATALOG.gemini.defaultModel,
-      claude: PROVIDER_CATALOG.claude.defaultModel,
-      openai: PROVIDER_CATALOG.openai.defaultModel,
-    },
-    useLocalProxy: false,
-  };
-}
 
 const DEPRECATED_GEMINI_MODELS = new Set([
   'gemini-2.5-flash',
@@ -29,15 +18,44 @@ const DEPRECATED_GEMINI_MODELS = new Set([
   'gemini-1.5-flash',
 ]);
 
-function resolveGeminiModel(saved: unknown, fallback: string): string {
+export function getDefaultSettings(): AppSettings {
+  return {
+    primaryProvider: 'gemini',
+    apiKeys: {
+      gemini: '',
+      openrouter: '',
+      ollama: '',
+      claude: '',
+      openai: '',
+    },
+    selectedModels: {
+      gemini: PROVIDER_CATALOG.gemini.defaultModel,
+      openrouter: PROVIDER_CATALOG.openrouter.defaultModel,
+      ollama: PROVIDER_CATALOG.ollama.defaultModel,
+      claude: PROVIDER_CATALOG.claude.defaultModel,
+      openai: PROVIDER_CATALOG.openai.defaultModel,
+    },
+    ollamaBaseUrl: DEFAULT_OLLAMA_BASE_URL,
+    cachedOllamaModels: [],
+    onboardingCompleted: false,
+    useLocalProxy: false,
+  };
+}
+
+function resolveModel(provider: ProviderId, saved: unknown, fallback: string): string {
   if (typeof saved !== 'string' || !saved.trim()) return fallback;
   const trimmed = saved.trim();
-  if (DEPRECATED_GEMINI_MODELS.has(trimmed)) {
+  if (provider === 'gemini' && DEPRECATED_GEMINI_MODELS.has(trimmed)) {
     return trimmed === 'gemini-2.5-flash' || trimmed === 'gemini-2.0-flash-lite'
       ? 'gemini-3.5-flash-lite'
       : fallback;
   }
   return trimmed;
+}
+
+export function normalizeOllamaUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim().replace(/\/+$/, '');
+  return trimmed || DEFAULT_OLLAMA_BASE_URL;
 }
 
 function normalizeSettings(raw: unknown): AppSettings {
@@ -47,34 +65,51 @@ function normalizeSettings(raw: unknown): AppSettings {
   }
 
   const record = raw as Partial<AppSettings>;
-  const primaryProvider: ProviderId =
-    record.primaryProvider === 'gemini' ||
-    record.primaryProvider === 'claude' ||
-    record.primaryProvider === 'openai'
-      ? record.primaryProvider
-      : defaults.primaryProvider;
+  const primaryProvider: ProviderId = PROVIDER_ORDER.includes(
+    record.primaryProvider as ProviderId
+  )
+    ? (record.primaryProvider as ProviderId)
+    : defaults.primaryProvider;
+
+  const apiKeys = { ...defaults.apiKeys };
+  const selectedModels = { ...defaults.selectedModels };
+  for (const id of PROVIDER_ORDER) {
+    const rawKey = record.apiKeys?.[id];
+    apiKeys[id] = typeof rawKey === 'string' ? rawKey : '';
+    selectedModels[id] = resolveModel(
+      id,
+      record.selectedModels?.[id],
+      defaults.selectedModels[id]
+    );
+  }
+
+  const cachedOllamaModels = Array.isArray(record.cachedOllamaModels)
+    ? Array.from(
+        new Set(
+          record.cachedOllamaModels
+            .filter((m): m is string => typeof m === 'string' && Boolean(m.trim()))
+            .map((m) => m.trim())
+        )
+      )
+    : [];
+
+  const hasAnyKey = Boolean(
+    apiKeys.gemini.trim() ||
+      apiKeys.openrouter.trim() ||
+      apiKeys.claude.trim() ||
+      apiKeys.openai.trim()
+  );
 
   return {
     primaryProvider,
-    apiKeys: {
-      gemini: typeof record.apiKeys?.gemini === 'string' ? record.apiKeys.gemini : '',
-      claude: typeof record.apiKeys?.claude === 'string' ? record.apiKeys.claude : '',
-      openai: typeof record.apiKeys?.openai === 'string' ? record.apiKeys.openai : '',
-    },
-    selectedModels: {
-      gemini: resolveGeminiModel(
-        record.selectedModels?.gemini,
-        defaults.selectedModels.gemini
-      ),
-      claude:
-        typeof record.selectedModels?.claude === 'string' && record.selectedModels.claude.trim()
-          ? record.selectedModels.claude.trim()
-          : defaults.selectedModels.claude,
-      openai:
-        typeof record.selectedModels?.openai === 'string' && record.selectedModels.openai.trim()
-          ? record.selectedModels.openai.trim()
-          : defaults.selectedModels.openai,
-    },
+    apiKeys,
+    selectedModels,
+    ollamaBaseUrl:
+      typeof record.ollamaBaseUrl === 'string' && record.ollamaBaseUrl.trim()
+        ? normalizeOllamaUrl(record.ollamaBaseUrl)
+        : DEFAULT_OLLAMA_BASE_URL,
+    cachedOllamaModels,
+    onboardingCompleted: Boolean(record.onboardingCompleted || hasAnyKey),
     useLocalProxy: Boolean(record.useLocalProxy),
   };
 }
@@ -121,9 +156,14 @@ export function saveSettings(settings: AppSettings): void {
   }
 }
 
-export function hasAnyConfiguredKey(settings: AppSettings): boolean {
+export function hasConfiguredProvider(settings: AppSettings): boolean {
+  if (settings.onboardingCompleted) return true;
+  if (settings.primaryProvider === 'ollama' && settings.cachedOllamaModels.length > 0) {
+    return true;
+  }
   return Boolean(
     settings.apiKeys.gemini.trim() ||
+      settings.apiKeys.openrouter.trim() ||
       settings.apiKeys.claude.trim() ||
       settings.apiKeys.openai.trim()
   );

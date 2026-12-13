@@ -3,18 +3,23 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
+  RefreshCw,
   ShieldCheck,
   Trash2,
   X,
   XCircle,
 } from 'lucide-react';
-import { testProviderConnection } from '../services/llm/providers';
+import { fetchOllamaModels, testProviderConnection } from '../services/llm/providers';
+import { normalizeOllamaUrl } from '../services/storage/settingsStorage';
 import {
+  DEFAULT_OLLAMA_BASE_URL,
+  DEFAULT_OLLAMA_MODELS,
   PROVIDER_CATALOG,
   PROVIDER_ORDER,
   type AppSettings,
   type ProviderId,
 } from '../types/llm';
+import { ProviderBadge, ProviderGuideNote } from './ProviderHints';
 
 interface SettingsModalProps {
   open: boolean;
@@ -34,15 +39,22 @@ export function SettingsModal({ open, settings, onSave, onClose }: SettingsModal
   const titleId = useId();
   const primarySelectId = useId();
   const proxyCheckboxId = useId();
+  const ollamaUrlInputId = useId();
+  const ollamaModelSelectId = useId();
 
   const [draft, setDraft] = useState<AppSettings>(settings);
+  const [fetchingOllama, setFetchingOllama] = useState(false);
   const [visibleKeys, setVisibleKeys] = useState<Record<ProviderId, boolean>>({
     gemini: false,
+    openrouter: false,
+    ollama: false,
     claude: false,
     openai: false,
   });
   const [testStates, setTestStates] = useState<Record<ProviderId, TestState>>({
     gemini: { loading: false },
+    openrouter: { loading: false },
+    ollama: { loading: false },
     claude: { loading: false },
     openai: { loading: false },
   });
@@ -52,6 +64,8 @@ export function SettingsModal({ open, settings, onSave, onClose }: SettingsModal
       setDraft(settings);
       setTestStates({
         gemini: { loading: false },
+        openrouter: { loading: false },
+        ollama: { loading: false },
         claude: { loading: false },
         openai: { loading: false },
       });
@@ -123,6 +137,7 @@ export function SettingsModal({ open, settings, onSave, onClose }: SettingsModal
       provider,
       model,
       apiKey,
+      ollamaBaseUrl: draft.ollamaBaseUrl,
       useLocalProxy: draft.useLocalProxy,
     });
 
@@ -136,18 +151,57 @@ export function SettingsModal({ open, settings, onSave, onClose }: SettingsModal
     }));
   }
 
+  async function handleFetchOllama() {
+    setFetchingOllama(true);
+    setTestStates((prev) => ({ ...prev, ollama: { loading: true } }));
+
+    const res = await fetchOllamaModels(draft.ollamaBaseUrl);
+    setFetchingOllama(false);
+
+    setDraft((prev) => {
+      const nextModel =
+        res.ok && res.models.length > 0 && !res.models.includes(prev.selectedModels.ollama)
+          ? res.models[0]
+          : prev.selectedModels.ollama;
+      return {
+        ...prev,
+        cachedOllamaModels: res.models,
+        selectedModels: {
+          ...prev.selectedModels,
+          ollama: nextModel,
+        },
+      };
+    });
+
+    setTestStates((prev) => ({
+      ...prev,
+      ollama: {
+        loading: false,
+        ok: res.ok && !res.error,
+        message: res.error ?? `Loaded ${res.models.length} local model(s).`,
+      },
+    }));
+  }
+
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
     onSave({
       ...draft,
+      onboardingCompleted: true,
+      ollamaBaseUrl: normalizeOllamaUrl(draft.ollamaBaseUrl),
       apiKeys: {
         gemini: draft.apiKeys.gemini.trim(),
+        openrouter: draft.apiKeys.openrouter.trim(),
+        ollama: '',
         claude: draft.apiKeys.claude.trim(),
         openai: draft.apiKeys.openai.trim(),
       },
     });
     onClose();
   }
+
+  const ollamaChoices =
+    draft.cachedOllamaModels.length > 0 ? draft.cachedOllamaModels : DEFAULT_OLLAMA_MODELS;
 
   return (
     <dialog
@@ -205,8 +259,115 @@ export function SettingsModal({ open, settings, onSave, onClose }: SettingsModal
         <div className="flex flex-col gap-3">
           {PROVIDER_ORDER.map((id) => {
             const meta = PROVIDER_CATALOG[id];
-            const inputId = `settings-key-${id}`;
             const status = testStates[id];
+
+            if (id === 'ollama') {
+              return (
+                <div
+                  key={id}
+                  className="flex flex-col gap-2 rounded-lg border border-slate-200 bg-slate-50/60 p-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-800">{meta.label}</span>
+                    <ProviderBadge provider="ollama" />
+                  </div>
+
+                  <ProviderGuideNote provider="ollama" />
+
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor={ollamaUrlInputId}
+                      className="text-[11px] font-medium text-slate-700"
+                    >
+                      Base URL
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        id={ollamaUrlInputId}
+                        type="url"
+                        value={draft.ollamaBaseUrl}
+                        onChange={(e) =>
+                          setDraft((prev) => ({ ...prev, ollamaBaseUrl: e.target.value }))
+                        }
+                        placeholder={DEFAULT_OLLAMA_BASE_URL}
+                        autoCorrect="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        className="min-h-[34px] w-full rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-900"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleFetchOllama}
+                        disabled={fetchingOllama}
+                        className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                      >
+                        <RefreshCw
+                          className={`h-3 w-3 ${fetchingOllama ? 'animate-spin' : ''}`}
+                          aria-hidden="true"
+                        />
+                        Fetch Local Models
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor={ollamaModelSelectId}
+                      className="text-[11px] font-medium text-slate-700"
+                    >
+                      Selected Local Model
+                    </label>
+                    <select
+                      id={ollamaModelSelectId}
+                      value={draft.selectedModels.ollama}
+                      onChange={(e) =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          selectedModels: { ...prev.selectedModels, ollama: e.target.value },
+                        }))
+                      }
+                      className="min-h-[34px] w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900"
+                    >
+                      {ollamaChoices.map((modelId) => (
+                        <option key={modelId} value={modelId}>
+                          {modelId}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleTestProvider('ollama')}
+                      disabled={status.loading}
+                      className="min-h-[30px] rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                    >
+                      {status.loading ? 'Testing...' : 'Test Connection'}
+                    </button>
+                  </div>
+
+                  {status.message && (
+                    <p
+                      role="status"
+                      aria-live="polite"
+                      className={`flex items-start gap-1.5 text-[11px] ${
+                        status.ok ? 'text-emerald-700' : 'text-rose-700'
+                      }`}
+                    >
+                      {status.ok ? (
+                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      )}
+                      <span className="break-words">{status.message}</span>
+                    </p>
+                  )}
+                </div>
+              );
+            }
+
+            const inputId = `settings-key-${id}`;
             const keyVal = draft.apiKeys[id];
             const isVisible = visibleKeys[id];
 
@@ -219,15 +380,12 @@ export function SettingsModal({ open, settings, onSave, onClose }: SettingsModal
                   <label htmlFor={inputId} className="text-xs font-semibold text-slate-800">
                     {meta.label}
                   </label>
-                  <a
-                    href={meta.keyHelpUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-[11px] font-medium text-emerald-700 underline hover:text-emerald-800"
-                  >
-                    Get key
-                  </a>
+                  <ProviderBadge provider={id} />
                 </div>
+
+                {(id === 'gemini' || id === 'openrouter') && (
+                  <ProviderGuideNote provider={id} />
+                )}
 
                 <div className="relative flex items-center">
                   <input
@@ -266,14 +424,26 @@ export function SettingsModal({ open, settings, onSave, onClose }: SettingsModal
                 </div>
 
                 <div className="flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleTestProvider(id)}
-                    disabled={status.loading || !keyVal.trim()}
-                    className="min-h-[30px] rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
-                  >
-                    {status.loading ? 'Testing...' : 'Test Connection'}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleTestProvider(id)}
+                      disabled={status.loading || !keyVal.trim()}
+                      className="min-h-[30px] rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                    >
+                      {status.loading ? 'Testing...' : 'Test Connection'}
+                    </button>
+                    {id !== 'gemini' && id !== 'openrouter' && (
+                      <a
+                        href={meta.keyHelpUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-[11px] font-medium text-emerald-700 underline hover:text-emerald-800"
+                      >
+                        Get key
+                      </a>
+                    )}
+                  </div>
 
                   {keyVal.trim() && (
                     <button

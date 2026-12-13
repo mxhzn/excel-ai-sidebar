@@ -206,7 +206,7 @@ export function TopHeader({
         </button>
       </div>
 
-      {!hasKeyForProvider && (
+      {PROVIDER_CATALOG[activeProvider].requiresApiKey && !hasKeyForProvider && (
         <div className="mt-2 flex items-center justify-between gap-2 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900">
           <span className="flex items-center gap-1.5">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden="true" />
