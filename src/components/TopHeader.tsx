@@ -17,6 +17,8 @@ import {
 interface TopHeaderProps {
   activeProvider: ProviderId;
   activeModel: string;
+  availableModels: string[];
+  modelsLoading: boolean;
   hasKeyForProvider: boolean;
   context: WorkbookContext | null;
   contextScope: ContextScope;
@@ -35,6 +37,8 @@ const CUSTOM_SENTINEL = '__custom__';
 export function TopHeader({
   activeProvider,
   activeModel,
+  availableModels,
+  modelsLoading,
   hasKeyForProvider,
   context,
   contextScope,
@@ -51,11 +55,13 @@ export function TopHeader({
   const modelSelectId = useId();
   const customModelInputId = useId();
 
-  const presetModels = PROVIDER_CATALOG[activeProvider].models;
-  const isPreset = presetModels.includes(activeModel);
-  const [customInputOpen, setCustomInputOpen] = useState(!isPreset);
+  const modelChoices =
+    availableModels.length > 0 ? availableModels : PROVIDER_CATALOG[activeProvider].models;
+  const isListed = modelChoices.includes(activeModel);
+  const [customInputOpen, setCustomInputOpen] = useState(false);
 
-  const selectValue = customInputOpen || !isPreset ? CUSTOM_SENTINEL : activeModel;
+  const showCustomInput = customInputOpen || (!modelsLoading && !isListed);
+  const selectValue = showCustomInput ? CUSTOM_SENTINEL : activeModel;
 
   const contextBadgeText = context
     ? context.scope === 'selection'
@@ -147,17 +153,17 @@ export function TopHeader({
             }}
             className="min-h-[32px] w-full rounded-md border border-slate-300 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-800"
           >
-            {presetModels.map((modelId) => (
+            {modelChoices.map((modelId) => (
               <option key={modelId} value={modelId}>
                 {modelId}
               </option>
             ))}
-            <option value={CUSTOM_SENTINEL}>Custom model ID...</option>
+            <option value={CUSTOM_SENTINEL}>Other (enter ID)...</option>
           </select>
         </div>
       </div>
 
-      {(customInputOpen || !isPreset) && (
+      {showCustomInput && (
         <div className="mt-1.5 flex items-center gap-1.5">
           <label htmlFor={customModelInputId} className="visually-hidden">
             Custom Model ID

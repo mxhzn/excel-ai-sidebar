@@ -1,5 +1,5 @@
 import type { WorkbookContext } from '../../types/excel';
-import type { ChatTurn, ProviderId } from '../../types/llm';
+import { PROVIDER_CATALOG, type ChatTurn, type ProviderId } from '../../types/llm';
 import type { ProposalPlan } from '../../types/proposal';
 import { parseProposalJson } from './jsonParser';
 import {
@@ -324,5 +324,119 @@ export async function testProviderConnection(
       ok: false,
       message: error instanceof Error ? error.message : 'Connection failed.',
     };
+  }
+}
+
+const GEMINI_EXCLUDED_PATTERNS = [
+  'embedding',
+  'aqa',
+  'imagen',
+  'veo',
+  'lyria',
+  'tts',
+  'image',
+  'transcribe',
+  'genie',
+  'live',
+  'robotics',
+  'gemini-1.',
+  'gemini-2.',
+];
+
+const OPENAI_EXCLUDED_PATTERNS = [
+  'audio',
+  'realtime',
+  'transcribe',
+  'tts',
+  'image',
+  'search',
+  'embedding',
+  'whisper',
+  'dall-e',
+  'moderation',
+  'codex-mini',
+];
+
+function prioritizeKnownModels(liveIds: string[], preferredOrder: string[]): string[] {
+  const unique = Array.from(new Set(liveIds));
+  const preferredSet = new Set(preferredOrder);
+  const head = preferredOrder.filter((id) => unique.includes(id));
+  const tail = unique.filter((id) => !preferredSet.has(id)).sort((a, b) => b.localeCompare(a));
+  return [...head, ...tail];
+}
+
+export async function fetchAvailableModels(params: {
+  provider: ProviderId;
+  apiKey: string;
+  useLocalProxy?: boolean;
+}): Promise<string[]> {
+  const key = params.apiKey.trim();
+  const fallback = PROVIDER_CATALOG[params.provider].models;
+  if (!key) return fallback;
+
+  const base = getEndpointBase(params.provider, params.useLocalProxy);
+
+  try {
+    if (params.provider === 'gemini') {
+      const res = await fetch(`${base}/v1beta/models?pageSize=100`, {
+        headers: { 'x-goog-api-key': key },
+      });
+      if (!res.ok) return fallback;
+      const data = (await res.json()) as {
+        models?: Array<{
+          name?: string;
+          supportedGenerationMethods?: string[];
+        }>;
+      };
+      const ids = (data.models ?? [])
+        .filter((m) => m.supportedGenerationMethods?.includes('generateContent'))
+        .map((m) => (m.name ?? '').replace(/^models\//, ''))
+        .filter(
+          (id) =>
+            id.startsWith('gemini-') &&
+            !GEMINI_EXCLUDED_PATTERNS.some((pat) => id.toLowerCase().includes(pat))
+        );
+      return ids.length > 0 ? prioritizeKnownModels(ids, fallback) : fallback;
+    }
+
+    if (params.provider === 'claude') {
+      const res = await fetch(`${base}/v1/models`, {
+        headers: {
+          'x-api-key': key,
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true',
+        },
+      });
+      if (!res.ok) return fallback;
+      const data = (await res.json()) as {
+        data?: Array<{ id?: string }>;
+      };
+      const ids = (data.data ?? [])
+        .map((m) => m.id ?? '')
+        .filter((id) => id.startsWith('claude-'));
+      return ids.length > 0 ? prioritizeKnownModels(ids, fallback) : fallback;
+    }
+
+    const res = await fetch(`${base}/v1/models`, {
+      headers: { Authorization: `Bearer ${key}` },
+    });
+    if (!res.ok) return fallback;
+    const data = (await res.json()) as {
+      data?: Array<{ id?: string }>;
+    };
+    const ids = (data.data ?? [])
+      .map((m) => m.id ?? '')
+      .filter(
+        (id) =>
+          (id.startsWith('gpt-') ||
+            id.startsWith('o1') ||
+            id.startsWith('o3') ||
+            id.startsWith('o4') ||
+            id.startsWith('chatgpt-')) &&
+          !OPENAI_EXCLUDED_PATTERNS.some((pat) => id.toLowerCase().includes(pat))
+      );
+    return ids.length > 0 ? prioritizeKnownModels(ids, fallback) : fallback;
+  } catch {
+    return fallback;
   }
 }

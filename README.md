@@ -6,9 +6,9 @@ A local, cross-platform Microsoft Excel Task Pane Add-in built with **Office.js*
 
 - **Bring Your Own Key (100% Local)**: API keys and preferences are stored locally in `localStorage` and `Office.context.document.settings`—never hardcoded or sent to any third-party backend.
 - **Multi-Provider & Model Switcher**:
-  - **Google Gemini**: `gemini-2.5-pro`, `gemini-2.5-flash`, or custom model ID
-  - **Anthropic Claude**: `claude-sonnet-4-5`, `claude-opus-4-5`, `claude-haiku-4-5`, or custom model ID
-  - **OpenAI ChatGPT**: `gpt-4o`, `o3-mini`, `gpt-4.1`, or custom model ID
+  - **Google Gemini**: `gemini-4-hydrogen`, `gemini-4-neon`, `gemini-4-carbon`, `gemini-3.5-flash-lite` (plus live-fetched models from your API key)
+  - **Anthropic Claude**: `claude-sonnet-5-5`, `claude-opus-5-5`, `claude-haiku-5-5`, `claude-fable-5-2` (plus live-fetched models)
+  - **OpenAI ChatGPT**: `gpt-6.2-sol`, `gpt-6.3-astra`, `gpt-6.1-terra`, `gpt-5.6`, `gpt-4.1`, `o3-mini` (plus live-fetched models)
 - **First-Run Onboarding & Settings Modal**: Guided first-load setup plus a Settings drawer (gear icon) to switch your default provider, manage keys, and test connections live.
 - **Propose → Review → Approve Safety Flow**:
   1. Reads the active Excel selection or entire active sheet (safely truncated for huge sheets).

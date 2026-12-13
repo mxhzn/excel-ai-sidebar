@@ -11,7 +11,7 @@ import {
   revertLastChange,
   subscribeSelectionChanges,
 } from './services/excel/excelBridge';
-import { generateProposal } from './services/llm/providers';
+import { fetchAvailableModels, generateProposal } from './services/llm/providers';
 import {
   hasAnyConfiguredKey,
   loadSettings,
@@ -37,6 +37,12 @@ export function App() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [promptInput, setPromptInput] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
+  const [modelsByProvider, setModelsByProvider] = useState<Record<ProviderId, string[]>>({
+    gemini: PROVIDER_CATALOG.gemini.models,
+    claude: PROVIDER_CATALOG.claude.models,
+    openai: PROVIDER_CATALOG.openai.models,
+  });
+  const [modelsLoading, setModelsLoading] = useState(false);
   const [lastUndo, setLastUndo] = useState<{
     snapshot: UndoSnapshot;
     proposalMessageId: string;
@@ -83,6 +89,54 @@ export function App() {
   const activeModel =
     settings.selectedModels[activeProvider] || PROVIDER_CATALOG[activeProvider].defaultModel;
   const activeApiKey = settings.apiKeys[activeProvider] ?? '';
+
+  // Dynamically sync live available models whenever the active provider or key changes
+  useEffect(() => {
+    let cancelled = false;
+    if (!activeApiKey.trim()) {
+      setModelsByProvider((prev) => ({
+        ...prev,
+        [activeProvider]: PROVIDER_CATALOG[activeProvider].models,
+      }));
+      return;
+    }
+
+    setModelsLoading(true);
+    fetchAvailableModels({
+      provider: activeProvider,
+      apiKey: activeApiKey,
+      useLocalProxy: settings.useLocalProxy,
+    })
+      .then((liveModels) => {
+        if (cancelled) return;
+        setModelsByProvider((prev) => ({
+          ...prev,
+          [activeProvider]: liveModels,
+        }));
+        if (liveModels.length > 0) {
+          setSettings((prev) => {
+            const currentModel = prev.selectedModels[activeProvider];
+            if (currentModel && liveModels.includes(currentModel)) {
+              return prev;
+            }
+            const nextModel = liveModels[0];
+            const updated = {
+              ...prev,
+              selectedModels: { ...prev.selectedModels, [activeProvider]: nextModel },
+            };
+            saveSettings(updated);
+            return updated;
+          });
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setModelsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeProvider, activeApiKey, settings.useLocalProxy]);
 
   function updateSettings(next: AppSettings) {
     setSettings(next);
@@ -268,6 +322,8 @@ export function App() {
       <TopHeader
         activeProvider={activeProvider}
         activeModel={activeModel}
+        availableModels={modelsByProvider[activeProvider]}
+        modelsLoading={modelsLoading}
         hasKeyForProvider={Boolean(activeApiKey.trim())}
         context={workbookContext}
         contextScope={contextScope}

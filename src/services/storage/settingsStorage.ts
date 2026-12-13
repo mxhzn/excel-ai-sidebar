@@ -20,6 +20,26 @@ export function getDefaultSettings(): AppSettings {
   };
 }
 
+const DEPRECATED_GEMINI_MODELS = new Set([
+  'gemini-2.5-flash',
+  'gemini-2.5-pro',
+  'gemini-2.0-flash',
+  'gemini-2.0-flash-lite',
+  'gemini-1.5-pro',
+  'gemini-1.5-flash',
+]);
+
+function resolveGeminiModel(saved: unknown, fallback: string): string {
+  if (typeof saved !== 'string' || !saved.trim()) return fallback;
+  const trimmed = saved.trim();
+  if (DEPRECATED_GEMINI_MODELS.has(trimmed)) {
+    return trimmed === 'gemini-2.5-flash' || trimmed === 'gemini-2.0-flash-lite'
+      ? 'gemini-3.5-flash-lite'
+      : fallback;
+  }
+  return trimmed;
+}
+
 function normalizeSettings(raw: unknown): AppSettings {
   const defaults = getDefaultSettings();
   if (!raw || typeof raw !== 'object') {
@@ -42,10 +62,10 @@ function normalizeSettings(raw: unknown): AppSettings {
       openai: typeof record.apiKeys?.openai === 'string' ? record.apiKeys.openai : '',
     },
     selectedModels: {
-      gemini:
-        typeof record.selectedModels?.gemini === 'string' && record.selectedModels.gemini.trim()
-          ? record.selectedModels.gemini.trim()
-          : defaults.selectedModels.gemini,
+      gemini: resolveGeminiModel(
+        record.selectedModels?.gemini,
+        defaults.selectedModels.gemini
+      ),
       claude:
         typeof record.selectedModels?.claude === 'string' && record.selectedModels.claude.trim()
           ? record.selectedModels.claude.trim()
