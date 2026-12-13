@@ -1,0 +1,32 @@
+{
+  "name": "excel-ai-helper-addin",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local, cross-platform Microsoft Excel Task Pane Add-in with Gemini, Claude, and ChatGPT proposal-review-approve workflow.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 3000",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 3000",
+    "typecheck": "tsc --noEmit",
+    "certs": "npx office-addin-dev-certs install --machine",
+    "validate": "npx office-addin-manifest validate manifest.xml"
+  },
+  "dependencies": {
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.4",
+    "@types/office-js": "^1.0.502",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-react": "^4.4.1",
+    "office-addin-dev-certs": "^2.0.5",
+    "office-addin-manifest": "^2.1.2",
+    "tailwindcss": "^4.1.4",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5"
+  }
+}
