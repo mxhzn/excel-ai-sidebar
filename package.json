@@ -9,8 +9,10 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 3000",
     "typecheck": "tsc --noEmit",
-    "certs": "npx office-addin-dev-certs install --machine",
-    "validate": "npx office-addin-manifest validate manifest.xml"
+    "certs": "npx office-addin-dev-certs install --days 365",
+    "validate": "npx office-addin-manifest validate manifest.xml",
+    "sideload": "npx office-addin-dev-settings sideload manifest.xml desktop -a Excel",
+    "unsideload": "npx office-addin-dev-settings unregister manifest.xml"
   },
   "dependencies": {
     "lucide-react": "^0.511.0",
@@ -24,6 +26,7 @@
     "@types/react-dom": "^19.1.2",
     "@vitejs/plugin-react": "^4.4.1",
     "office-addin-dev-certs": "^2.0.5",
+    "office-addin-dev-settings": "^4.0.1",
     "office-addin-manifest": "^2.1.2",
     "tailwindcss": "^4.1.4",
     "typescript": "^5.8.3",
